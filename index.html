@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Apex Grid 25</title>
+<meta name="claude:search" content="Jogo de corrida 3D original com monopostos, para celular e computador. A pessoa pilota no circuito Porto Aurora com toque ou teclado, gerencia pneus, ERS, DRS e chuva e marca tempos de volta.">
+<style>
+:root{color-scheme:dark}
+html,body{margin:0;height:100%;overflow:hidden;background:#101218;color:#fff;font:600 13px system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+canvas{position:fixed;inset:0}
+#hud,#top,.pad{position:fixed;z-index:2}
+#hud{top:calc(8px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));white-space:pre;text-shadow:0 1px 3px #000;line-height:1.45}
+#top{top:calc(8px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:6px}
+.pad{bottom:calc(14px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:auto auto;gap:8px}
+#l{left:calc(10px + env(safe-area-inset-left,0px))}#r{right:calc(10px + env(safe-area-inset-right,0px))}
+button{touch-action:none;border:1px solid #fff6;border-radius:14px;background:#0008;color:#fff;font:700 14px system-ui,sans-serif;min-width:68px;min-height:40px}
+.pad button{height:68px}.pad .s{height:44px}
+button.on{background:#7a2bd0}
+</style></head><body>
+<div id="hud">Carregando…</div>
+<div id="top"><button id="rain">Chuva</button><button id="tyre">Pneu</button><button id="reset">Voltar</button></div>
+<div class="pad" id="l"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+<div class="pad" id="r"><button class="s" data-k="ers">ERS</button><button class="s" id="drs">DRS</button><button data-k="brake">FREIO</button><button data-k="gas">ACELERA</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=id=>document.getElementById(id),V=(x,y,z)=>new THREE.Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const P=[[0,0,0],[250,0,0],[500,0,0],[620,2,60],[600,6,180],[480,12,220],[420,16,330],[500,18,450],[420,14,560],[250,8,540],[150,6,420],[0,4,450],[-180,2,520],[-320,0,420],[-300,0,280],[-420,0,160],[-360,0,30],[-220,0,0]];
+const T=new THREE.CatmullRomCurve3(P.map(p=>V(...p)),true,'catmullrom',.5).getPoints(540).slice(0,540),N=T.length;
+const side=i=>{const a=T[(i+1)%N],b=T[(i+N-1)%N];return V(b.z-a.z,0,a.x-b.x).normalize()};
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(70,1,.5,2000),gl=new THREE.WebGLRenderer({antialias:true});
+gl.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(gl.domElement);
+const size=()=>{gl.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};addEventListener('resize',size);size();
+scene.add(new THREE.HemisphereLight(0xdde8ff,0x445533,1));
+const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(100,200,80);scene.add(sun);
+function ribbon(a,b,lift,color,count=N){const v=[],c=[];for(let i=0;i<count;i++){const j=(i+1)%N,q=[[i,a],[i,b],[j,b],[j,a]].map(([k,w])=>T[k].clone().addScaledVector(side(k),w).add(V(0,lift,0))),col=new THREE.Color(color(i));for(const k of[0,1,2,0,2,3]){v.push(q[k].x,q[k].y,q[k].z);c.push(col.r,col.g,col.b)}}
+const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));scene.add(new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide})))}
+ribbon(-28,28,-.1,()=>0x2b6128);ribbon(-7,7,0,i=>i%8<4?0x2a2a2e:0x303035);
+ribbon(-8.5,-7,.05,i=>i%2?0xffffff:0xd02020);ribbon(7,8.5,.05,i=>i%2?0xffffff:0xd02020);ribbon(-7,7,.05,()=>0xffffff,1);
+const car=new THREE.Group();
+function box(w,h,d,x,y,z,color){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);car.add(m)}
+box(3.2,.35,.7,0,.45,0,0x6a1ab5);box(1.6,.3,1.4,-.4,.4,0,0x6a1ab5);box(.5,.08,1.9,2.1,.22,0,0xf2c230);box(.45,.1,1.2,-1.9,1,0,0xf2c230);
+for(const x of[1.35,-1.35])for(const z of[.85,-.85])box(.7,.7,.4,x,.36,z,0x111111);scene.add(car);
+
+const TY=[['Macio',1.75,.0011,0],['Médio',1.68,.0007,0],['Duro',1.61,.0005,0],['Inter',1.55,.0009,.45],['Chuva',1.45,.0009,.85]];
+const K={},keys={KeyW:'gas',KeyS:'brake',KeyA:'left',KeyD:'right',Space:'ers'};
+let pos=T[0].clone(),h=0,sp=0,st=0,idx=0,ty=0,temp=80,wear=0,bat=100,fuel=30,wet=0,rain=false,drs=false,lap=0,best=0,sec=0,valid=true,msg='Pista livre. Aqueça os pneus.';
+try{best=+localStorage.getItem('best')||0}catch(e){}
+const zone=()=>idx/N>.95||idx/N<.1;
+function reset(){const a=T[idx],b=T[(idx+1)%N];pos=a.clone();h=Math.atan2(b.z-a.z,b.x-a.x);sp=0;valid=false;cam.position.set(0,0,0)}
+const act={rain(){rain=!rain;msg=rain?'Chuva chegando!':'A chuva parou.';$('rain').classList.toggle('on',rain)},reset,drs(){if(zone())drs=!drs},
+tyre(){if(sp>2){msg='Pare o carro para trocar os pneus.';return}ty=(ty+1)%5;wear=0;temp=80;msg='Pneu '+TY[ty][0]+' montado.'}};
+for(const id in act)$(id).onpointerdown=act[id];
+document.querySelectorAll('[data-k]').forEach(b=>{const set=v=>e=>{e.preventDefault();K[b.dataset.k]=v;b.classList.toggle('on',v)};b.onpointerdown=set(true);b.onpointerup=b.onpointercancel=b.onlostpointercapture=set(false)});
+addEventListener('keydown',e=>{if(keys[e.code]){K[keys[e.code]]=true;e.preventDefault()}else if(!e.repeat)({KeyF:act.drs,KeyT:act.rain,KeyR:reset,KeyC:act.tyre}[e.code]||(()=>{}))()});
+addEventListener('keyup',e=>{if(keys[e.code])K[keys[e.code]]=false});
+addEventListener('blur',()=>{for(const k in K)K[k]=false});
+addEventListener('contextmenu',e=>e.preventDefault());
+
+function step(dt){
+const gas=K.gas&&fuel>0?1:0,br=K.brake?1:0,tg=(K.right?1:0)-(K.left?1:0);
+st+=clamp(tg-st,-3*dt,3*dt);wet+=clamp((rain?1:0)-wet,-.025*dt,.025*dt);
+const old=idx;let near=idx,d=1e12;
+for(let o=-15;o<=15;o++){const i=(old+o+N)%N,q=(pos.x-T[i].x)**2+(pos.z-T[i].z)**2;if(q<d){d=q;near=i}}
+idx=near;const s=side(idx),off=(pos.x-T[idx].x)*s.x+(pos.z-T[idx].z)*s.z,grass=Math.abs(off)>8.5,t=TY[ty];
+let grip=t[1]*clamp(1-Math.abs(temp-95)*.003,.85,1)*(1-wear*.003)*(1-Math.abs(wet-t[3])*.45-wet*.15);
+const aqua=wet>.6&&sp>70&&ty<4;if(aqua)grip*=.6;if(grass)grip*=.55;
+const m=800+fuel,lim=grip*(9.81+3*sp*sp/m),ers=K.ers&&bat>0&&gas;
+const drive=gas*Math.min((ers?680000:560000)/Math.max(sp,15)/m,lim*.75),stop=br*lim*.95;
+if(br||!zone())drs=false;
+sp=Math.max(0,sp+(drive-stop-(drs?.7:.9)*sp*sp/m-.25-(grass?sp*.12:0))*dt);
+const use=Math.min(Math.max(drive,stop)/lim,.9),latMax=lim*Math.sqrt(1-use*use);
+let yaw=sp*Math.tan(st*.32)/3.6;const dem=Math.abs(sp*yaw),slip=dem>latMax;if(slip)yaw*=latMax/dem;
+h+=yaw*dt;pos.x+=Math.cos(h)*sp*dt;pos.z+=Math.sin(h)*sp*dt;
+if(Math.abs(off)>26){pos.addScaledVector(s,-Math.sign(off)*(Math.abs(off)-26));sp*=.95}
+pos.y+=(T[idx].y-pos.y)*Math.min(1,10*dt);
+const load=Math.min(dem,latMax)/lim+use*.5;
+temp+=(load*11*(1-wet*.5)-(temp-60)*.12+(slip?3:0))*dt;wear=Math.min(100,wear+(load+(slip?1:0))*t[2]*sp*dt);
+fuel=Math.max(0,fuel-gas*.03*dt);bat=clamp(bat+((br&&sp>10?18:0)-(ers?12:0))*dt,0,100);
+lap+=dt;if(grass)valid=false;
+if(sec==0&&idx>N/3&&idx<N/2)sec=1;if(sec==1&&idx>2*N/3&&idx<5*N/6)sec=2;
+if(old>N-20&&idx<20){if(sec==2&&valid&&(!best||lap<best)){best=lap;msg='Volta mais rápida!';try{localStorage.setItem('best',best)}catch(e){}}else if(!valid)msg='Volta anulada: limites de pista.';lap=0;sec=0;valid=true}
+return aqua?'AQUAPLANAGEM!':slip?'PERDENDO ADERÊNCIA':''}
+
+let last=0,acc=0,alertTxt='';const sky=new THREE.Color(),gray=new THREE.Color(0x414854);
+function frame(now){requestAnimationFrame(frame);acc+=Math.min((now-last)/1000,.1);last=now;
+while(acc>=1/120){alertTxt=step(1/120);acc-=1/120}
+car.position.copy(pos);car.rotation.y=-h;
+const f=V(Math.cos(h),0,Math.sin(h)),want=pos.clone().addScaledVector(f,-8).add(V(0,2.9,0));
+if(!cam.position.lengthSq())cam.position.copy(want);else cam.position.lerp(want,.18);
+cam.lookAt(pos.clone().addScaledVector(f,6).add(V(0,.8,0)));
+scene.background=sky.set(0x80b8f0).lerp(gray,wet);
+$('drs').classList.toggle('on',drs);$('drs').style.opacity=zone()?1:.4;
+$('hud').textContent=`${Math.round(sp*3.6)} km/h\nVolta ${lap.toFixed(2)}  Melhor ${best?best.toFixed(2):'--'}\n${TY[ty][0]} ${Math.round(temp)}°C  desgaste ${wear.toFixed(1)}%\nERS ${Math.round(bat)}%  Comb. ${fuel.toFixed(1)} kg\n${msg}\n${alertTxt}`}
+requestAnimationFrame(t=>{last=t;frame(t)});
+</script></body></html>
